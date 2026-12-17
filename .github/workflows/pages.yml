@@ -1,0 +1,53 @@
+name: Update database and deploy Pages
+
+on:
+  schedule:
+    - cron: "17 3 * * *"   # раз в сутки, 03:17 UTC
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install py7zr (на случай архива 7z)
+        run: pip install py7zr
+
+      - name: Download and validate database
+        env:
+          YANDEX_DISK_URL: ${{ secrets.YANDEX_DISK_URL }}
+          YANDEX_DISK_PATH: ${{ secrets.YANDEX_DISK_PATH }}
+          YANDEX_DISK_PASSWORD: ${{ secrets.YANDEX_DISK_PASSWORD }}
+        run: python scripts/fetch_db.py
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>ODIS Project VIN Viewer — просмотр базы</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; margin: 20px; background: #f4f7f6; color: #333; }
+        .container { max-width: 960px; margin: 0 auto; background: #fff; padding: 20px 25px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        h2 { margin: 0 0 8px 0; color: #2c3e50; font-size: 22px; }
+        .subtitle { color: #666; font-size: 14px; line-height: 1.5; margin-bottom: 18px; }
+        .hint { font-size: 12px; color: #888; margin-top: 4px; line-height: 1.4; }
+        .section {
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+            padding: 14px 16px;
+            margin-bottom: 14px;
+            background: #fafbfc;
+        }
+        .section-file { border-left: 4px solid #007bff; }
+        .section-vin { border-left: 4px solid #fd7e14; }
+        .section-models { border-left: 4px solid #28a745; }
+        .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+        .btn-file {
+            display: inline-block;
+            padding: 9px 16px;
+            background: #007bff;
+            color: #fff;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 14px;
+        }
+        .btn-file:hover { background: #0056b3; }
+        .btn-file input { display: none; }
+        .btn {
+            padding: 9px 16px;
+            background: #007bff;
+            color: #fff;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 14px;
+        }
+        .btn:hover:not(:disabled) { background: #0056b3; }
+        .btn:disabled { background: #a0c4eb; cursor: not-allowed; }
+        .file-name {
+            font-family: Consolas, monospace;
+            font-size: 13px;
+            color: #007bff;
+            display: none;
+        }
+        .file-name.visible { display: block; }
+        .meta-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px;
+            font-size: 13px;
+            font-family: Consolas, monospace;
+            margin-top: 10px;
+        }
+        .meta-bar b { color: #1e3a5f; }
+        .vin-row input[type="text"] {
+            padding: 9px 12px;
+            border: 1px solid #ced4da;
+            border-radius: 4px;
+            font-family: Consolas, monospace;
+            font-size: 15px;
+            letter-spacing: 0.05em;
+            min-width: 260px;
+            text-transform: uppercase;
+        }
+        .vin-meta {
+            font-size: 13px;
+            color: #555;
+            margin-top: 10px;
+            font-family: Consolas, monospace;
+            line-height: 1.6;
+        }
+        .vin-ok { color: #15803d; font-weight: 700; }
+        .vin-fail { color: #b91c1c; font-weight: 700; }
+        .vin-source-block {
+            margin-top: 10px;
+            padding: 8px 10px;
+            background: #f8fafc;
+            border-radius: 6px;
+            border: 1px solid #e2e8f0;
+        }
+        .vin-source-block h4 {
+            margin: 0 0 6px 0;
+            font-size: 13px;
+            color: #475569;
+        }
+        .vin-projects { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+        .chip {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: #e0f2fe;
+            color: #075985;
+            font-family: Consolas, monospace;
+            font-size: 12px;
+        }
+        .chip.secondary { background: #f1f5f9; color: #64748b; }
+        .chip.muted { background: #f8fafc; color: #94a3b8; }
+        .chip.comm { background: #ecfdf5; color: #065f46; font-weight: 700; }
+        .chip.comm.def { background: #d1fae5; box-shadow: inset 0 0 0 1px #6ee7b7; }
+        .chip.proto { background: #f1f5f9; color: #334155; }
+        .hit-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+        .hit { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+        .hit-name { font-size: 12px; color: #475569; }
+        .hit-table { font-size: 11px; color: #94a3b8; font-family: Consolas, monospace; }
+        .status { font-size: 13px; color: #666; margin-top: 8px; }
+        .filter-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            margin: 10px 0 4px 0;
+        }
+        .filter-row select,
+        .filter-row input[type="text"] {
+            padding: 7px 10px;
+            border: 1px solid #ced4da;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+        .filter-row input[type="text"] { min-width: 220px; }
+        .results-count { font-size: 13px; color: #666; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+        th, td { border-bottom: 1px solid #e9ecef; padding: 7px 8px; text-align: left; }
+        th { background: #f1f5f9; color: #334155; font-weight: 600; }
+        td { font-family: Consolas, monospace; }
+        td.name { font-family: 'Segoe UI', sans-serif; }
+        .hidden { display: none !important; }
+        .footer { margin-top: 18px; font-size: 12px; color: #999; border-top: 1px solid #eee; padding-top: 10px; }
+        .footer a { color: #007bff; }
+        .err { color: #b91c1c; }
+        h3 { margin: 0 0 8px 0; font-size: 15px; color: #2c3e50; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h2>ODIS Project VIN Viewer</h2>
+    <p class="subtitle">
+        База загружается автоматически (или откройте JSON-экспорт вручную). Введите VIN — покажутся проекты Engineering / Service и модели PRNR.
+    </p>
+
+    <div class="section section-file">
+        <div class="row">
+            <label class="btn-file">
+                Открыть базу JSON
+                <input type="file" id="dbFile" accept=".json,application/json" />
+            </label>
+            <span class="file-name" id="fileName"></span>
+        </div>
+        <div class="meta-bar" id="dbMeta">
+            <span>Создана: <b id="mCreated">—</b></span>
+            <span>Моделей: <b id="mModels">—</b></span>
+            <span>Eng VPT: <b id="mEng">—</b></span>
+            <span>Svc VPT: <b id="mSvc">—</b></span>
+        </div>
+        <div class="status" id="status">База не загружена</div>
+    </div>
+
+    <div class="section section-vin">
+        <div class="row vin-row">
+            <input type="text" id="vinInput" maxlength="17" placeholder="WVWZZZCDZMW123456" disabled title="VIN из 17 символов" />
+            <button id="vinBtn" class="btn" disabled>Показать</button>
+            <button id="vinClearBtn" class="btn" disabled title="Сбросить фильтр VIN">Сбросить VIN</button>
+        </div>
+        <div class="hint">Только полный VIN из 17 символов. WMI — производитель, позиции 7–8 — родительская модель, позиция 10 — модельный год. Enter — показать.</div>
+        <div class="vin-meta" id="vinMeta"></div>
+        <div id="vinResults"></div>
+    </div>
+
+    <div class="section section-models hidden" id="modelsBox">
+        <h3>Модели PRNR по проектам</h3>
+        <div class="filter-row">
+            <select id="brandFilter" title="Фильтр по бренду">
+                <option value="">— Все бренды —</option>
+            </select>
+            <input type="text" id="searchInput" placeholder="Polo, 2GA, AU316…" title="Поиск по проекту / модели / ID" />
+            <span class="results-count" id="resultsCount"></span>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th>Бренд</th>
+                    <th>Базовый проект</th>
+                    <th>Модель</th>
+                    <th>ID</th>
+                    <th>Ревизия</th>
+                </tr>
+            </thead>
+            <tbody id="modelsBody"></tbody>
+        </table>
+    </div>
+
+    <div class="footer">
+        Автор: <a href="https://www.drive2.ru/users/dmitryadp/" target="_blank" rel="noopener noreferrer">DmitryADP</a>
+    </div>
+</div>
+
+<script>
+const VIN_RE = /^[A-HJ-NPR-Z0-9]{17}$/i;
+
+/** ISO 3779 model-year code. Latest cycle that is not more than one year ahead. */
+function modelYearOf(code) {
+    const c = String(code || '').toUpperCase();
+    const letters = 'ABCDEFGHJKLMNPRSTVWXY';
+    let year = null;
+    if (/^[1-9]$/.test(c)) year = 2001 + (c.charCodeAt(0) - 49);
+    else {
+        const i = letters.indexOf(c);
+        if (i >= 0) year = 2010 + i;
+    }
+    if (year == null) return null;
+    const max = new Date().getFullYear() + 1;
+    while (year > max) year -= 30;
+    return year;
+}
+
+const WMI_NAMES = {
+    '1V1': 'Volkswagen, США, пикап',
+    '1V2': 'Volkswagen, США, SUV',
+    '1VW': 'Volkswagen, США',
+    '3VV': 'Volkswagen, Мексика, SUV',
+    '3VW': 'Volkswagen, Мексика',
+    '8AW': 'Volkswagen, Аргентина',
+    '9BW': 'Volkswagen, Бразилия',
+    'AAV': 'Volkswagen, ЮАР',
+    'LFV': 'FAW-Volkswagen, Китай',
+    'LSV': 'SAIC Volkswagen, Китай',
+    'PPV': 'Volkswagen, Малайзия',
+    'SCB': 'Bentley, Великобритания',
+    'SJA': 'Bentley, Великобритания, SUV',
+    'TMB': 'Skoda, Чехия',
+    'TRU': 'Audi, Венгрия',
+    'VF9': 'Bugatti, Франция',
+    'VSS': 'SEAT, Испания',
+    'WA1': 'Audi, США, SUV',
+    'WAU': 'Audi, Германия',
+    'WMA': 'MAN, Германия',
+    'WU1': 'Audi Sport, Германия, SUV',
+    'WUA': 'Audi Sport, Германия',
+    'WV1': 'Volkswagen Nutzfahrzeuge, Германия',
+    'WV2': 'Volkswagen Nutzfahrzeuge, Германия',
+    'WV3': 'Volkswagen Nutzfahrzeuge, Германия',
+    'WVG': 'Volkswagen, Германия, SUV',
+    'WVW': 'Volkswagen, Германия',
+    'XW8': 'Volkswagen Group Rus, Россия',
+    'ZHW': 'Lamborghini, Италия',
+    'ZPB': 'Lamborghini, Италия, SUV'
+};
+
+/** European position 11. Not used for Chinese WMI. One letter can mean several plants. */
+const PLANT_EU = {
+    'A': 'Ingolstadt; Pacheco, Аргентина',
+    'B': 'Brussels',
+    'C': 'Chattanooga; Crewe',
+    'D': 'Bratislava',
+    'E': 'Emden',
+    'F': 'Resende, Бразилия',
+    'G': 'Graz; Kaluga',
+    'H': 'Hannover',
+    'J': 'Jakarta',
+    'K': 'Osnabrück',
+    'L': 'Leipzig',
+    'M': 'Puebla, Мексика',
+    'N': 'Neckarsulm; Mlada Boleslav',
+    'P': 'Mosel; Anchieta, Бразилия',
+    'R': 'Martorell',
+    'S': 'Salzgitter',
+    'T': 'Taubaté; Kvasiny',
+    'U': 'Uitenhage, ЮАР',
+    'V': 'Palmela, Португалия',
+    'W': 'Wolfsburg',
+    'X': 'Poznań, Польша',
+    'Y': 'Pamplona',
+    'Z': 'Zuffenhausen',
+    '0': 'Mlada Boleslav',
+    '1': 'Győr, Венгрия',
+    '4': 'Curitiba, Бразилия',
+    '5': 'Taubaté, Бразилия',
+    '6': 'Düsseldorf',
+    '7': 'Ludwigsfelde',
+    '8': 'Dresden',
+    '9': 'Września, Польша'
+};
+
+/** Plant letters that belong to one manufacturer, not to the European list. */
+const PLANT_BY_WMI = {
+    LSV: {
+        '2': 'Anting, Шанхай',
+        'N': 'Nanjing / Yizheng',
+        'U': 'Urumqi'
+    },
+    LFV: {
+        '3': 'Changchun'
+    }
+};
+
+const MARKET_OF = {
+    LSV: 'saic',
+    LFV: 'faw',
+    '1V1': 'na', '1V2': 'na', '1VW': 'na', '3VV': 'na', '3VW': 'na', 'WA1': 'na',
+    '8AW': 'eu', '9BW': 'eu', 'AAV': 'eu', 'PPV': 'eu',
+    SCB: 'eu', SJA: 'eu', TMB: 'eu', TRU: 'eu', VF9: 'eu', VSS: 'eu',
+    WAU: 'eu', WMA: 'eu', WU1: 'eu', WUA: 'eu',
+    WV1: 'eu', WV2: 'eu', WV3: 'eu', WV4: 'eu', WV5: 'eu',
+    WVG: 'eu', WVW: 'eu', XW8: 'eu', ZHW: 'eu', ZPB: 'eu'
+};
+
+function marketOf(wmi) {
+    if (MARKET_OF[wmi]) return MARKET_OF[wmi];
+    if (String(wmi || '').charAt(0) === 'L') return 'cn';
+    return 'other';
+}
+
+function plantName(wmi, code) {
+    const market = marketOf(wmi);
+    if (market === 'saic' || market === 'faw') return (PLANT_BY_WMI[wmi] || {})[code] || '';
+    if (market === 'eu' || market === 'na') return PLANT_EU[code] || '';
+    return '';
+}
+
+function vdsLines(wmi, vds) {
+    const market = marketOf(wmi);
+    if (market === 'saic') {
+        return [
+            `Позиция 4 <b>${esc(vds.charAt(0))}</b> — кузов`,
+            `Позиция 5 <b>${esc(vds.charAt(1))}</b> — двигатель/КПП`,
+            `Позиция 6 <b>${esc(vds.charAt(2))}</b> — тип системы безопасности`
+        ];
+    }
+    let meaning;
+    if (market === 'na') meaning = 'серия, кузов и силовой агрегат';
+    else if (market === 'faw' || market === 'cn') meaning = 'код VDS производителя';
+    else if (/^Z+$/.test(vds)) meaning = 'заполнитель';
+    else meaning = 'для этого рынка здесь обычно заполнитель ZZZ';
+    return [`Позиции 4–6 <b>${esc(vds)}</b> — ${esc(meaning)}`];
+}
+
+function isoCheckDigit(vin) {
+    const map = { A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9 };
+    const weights = [8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];
+    let sum = 0;
+    for (let i = 0; i < 17; i++) {
+        const c = vin.charAt(i);
+        if (c === '?') return null;
+        const value = c >= '0' && c <= '9' ? Number(c) : map[c];
+        if (value == null) return null;
+        sum += value * weights[i];
+    }
+    const rest = sum % 11;
+    return rest === 10 ? 'X' : String(rest);
+}
+
+function checkDigitLine(wmi, vin, check) {
+    const market = marketOf(wmi);
+    const usesCheck = market === 'na' || market === 'saic' || market === 'faw' || market === 'cn';
+    if (!usesCheck && check === 'Z') {
+        return `Позиция 9 <b>${esc(check)}</b> — заполнитель`;
+    }
+    const calc = isoCheckDigit(vin);
+    const ok = !!(calc && calc === check);
+    const status = ok
+        ? '<span class="vin-ok">OK</span>'
+        : '<span class="vin-fail">Fail</span>';
+    const expected = (!ok && calc) ? ` (ожидался ${esc(calc)})` : '';
+    if (!usesCheck) {
+        return `Позиция 9 <b>${esc(check)}</b> — сверка контрольного знака ${status}${expected}`;
+    }
+    return `Позиция 9 <b>${esc(check)}</b> — контрольный знак ${status}${expected}`;
+}
+
+function vinRestLines(sample) {
+    if (!sample.vin || sample.vin.length !== 17) return [];
+    const lines = [];
+    const vds = sample.vin.slice(3, 6);
+    const check = sample.vin.charAt(8);
+    const plant = sample.vin.charAt(10);
+    const serial = sample.vin.slice(11);
+    if (!vds.includes('?')) lines.push(...vdsLines(sample.wmi, vds));
+    if (check !== '?') lines.push(checkDigitLine(sample.wmi, sample.vin, check));
+    if (plant !== '?') {
+        const name = plantName(sample.wmi, plant);
+        lines.push(`Завод <b>${esc(plant)}</b>${name ? ` — ${esc(name)}` : ''}`);
+    }
+    if (serial.length === 6 && !serial.includes('?')) {
+        lines.push(`Серийный номер <b>${esc(serial)}</b>`);
+    }
+    return lines;
+}
+const $ = (id) => document.getElementById(id);
+const statusEl = $('status');
+
+/** Indices of models for current VIN scope (all models if no VIN filter). */
+let baseRows = [];
+let vinProjects = null;
+
+function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+}
+
+function normalizeProject(name) {
+    return String(name || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+class CompactStore {
+    constructor() {
+        this.length = 0;
+        this.brands = new Uint16Array(0);
+        this.baseProjects = new Uint32Array(0);
+        this.revisionDates = new Uint32Array(0);
+        this.modelProjects = new Uint32Array(0);
+        this.modelNames = new Uint32Array(0);
+        this.modelIds = new Uint32Array(0);
+        this.fileIndices = new Uint16Array(0);
+        this.strings = [];
+        this.paths = [];
+        this.projectIndex = new Map();
+        this.stringMap = new Map();
+        this.brandIndex = new Map();
+    }
+
+    clear() {
+        this.length = 0;
+        this.strings = [];
+        this.paths = [];
+        this.projectIndex.clear();
+        this.stringMap.clear();
+        this.brandIndex.clear();
+    }
+
+    loadPayload(data) {
+        this.clear();
+        this.strings = data.strings || [];
+        this.strings.forEach((s, i) => this.stringMap.set(s, i));
+        this.paths = data.paths || [];
+        const len = data.brands ? data.brands.length : 0;
+        this.brands = new Uint16Array(data.brands || []);
+        this.baseProjects = new Uint32Array(data.baseProjects || []);
+        this.revisionDates = new Uint32Array(data.revisionDates || []);
+        this.modelProjects = new Uint32Array(data.modelProjects || []);
+        this.modelNames = new Uint32Array(data.modelNames || []);
+        this.modelIds = new Uint32Array(data.modelIds || []);
+        this.fileIndices = new Uint16Array(data.fileIndices || []);
+        this.length = len;
+        this.projectIndex.clear();
+        this.brandIndex.clear();
+        for (let i = 0; i < this.length; i++) {
+            const brand = this.strings[this.brands[i]] || '';
+            if (brand) {
+                let bl = this.brandIndex.get(brand);
+                if (!bl) { bl = []; this.brandIndex.set(brand, bl); }
+                bl.push(i);
+            }
+            const proj = this.strings[this.baseProjects[i]] || '';
+            if (!proj) continue;
+            for (const key of [proj, normalizeProject(proj)]) {
+                if (!key) continue;
+                let list = this.projectIndex.get(key);
+                if (!list) { list = []; this.projectIndex.set(key, list); }
+                if (!list.includes(i)) list.push(i);
+            }
+        }
+    }
+
+    allIndices() {
+        const out = new Array(this.length);
+        for (let i = 0; i < this.length; i++) out[i] = i;
+        return out;
+    }
+
+    byProjects(projectNames) {
+        const seen = new Set();
+        const results = [];
+        for (const name of projectNames) {
+            for (const key of [name, normalizeProject(name)]) {
+                const list = this.projectIndex.get(key);
+                if (!list) continue;
+                for (const i of list) {
+                    if (!seen.has(i)) { seen.add(i); results.push(i); }
+                }
+            }
+        }
+        return results;
+    }
+
+    getRecord(i) {
+        return {
+            brand: this.strings[this.brands[i]] || '',
+            baseProject: this.strings[this.baseProjects[i]] || '',
+            revisionDate: this.strings[this.revisionDates[i]] || '',
+            modelProject: this.strings[this.modelProjects[i]] || '',
+            modelName: this.strings[this.modelNames[i]] || '',
+            modelId: this.strings[this.modelIds[i]] || '',
+            path: this.paths[this.fileIndices[i]] || ''
+        };
+    }
+
+    brandsSorted() {
+        return [...this.brandIndex.keys()].sort((a, b) => a.localeCompare(b, 'ru'));
+    }
+}
+
+class VptIndex {
+    constructor() {
+        this.wmiMap = new Map();
+        this.tables = new Map();
+        this.projectInfo = new Map();
+        this.sourceLabel = '';
+        this.ruleCount = 0;
+    }
+
+    clear() {
+        this.wmiMap.clear();
+        this.tables.clear();
+        this.projectInfo.clear();
+        this.sourceLabel = '';
+        this.ruleCount = 0;
+    }
+
+    get isReady() {
+        return this.wmiMap.size > 0 && this.tables.size > 0;
+    }
+
+    protocolOf(tableName) {
+        const name = String(tableName || '');
+        if (/_KWP$/i.test(name)) return 'KWP';
+        if (/_UDS$/i.test(name)) return 'UDS';
+        return '';
+    }
+
+    parentModels(typeCode) {
+        const code = String(typeCode || '').toUpperCase();
+        if (!code) return [];
+        const names = [];
+        const seen = new Set();
+        for (const info of this.projectInfo.values()) {
+            for (const raw of (info.displays || [])) {
+                const m = String(raw).match(/^([A-Z0-9]{2}(?:\/[A-Z0-9]{2})*)\s*[-–]\s*(.+)$/i);
+                if (!m) continue;
+                if (!m[1].toUpperCase().split('/').includes(code)) continue;
+                const name = m[2].trim();
+                const key = name.toLowerCase();
+                if (!name || seen.has(key)) continue;
+                seen.add(key);
+                names.push(name);
+            }
+        }
+        const ascii = names.filter(n => /^[\x20-\x7E]+$/.test(n));
+        return ascii.length ? ascii : names;
+    }
+
+    siblingTable(tableName) {
+        const name = String(tableName || '');
+        if (/_UDS$/i.test(name)) return name.replace(/_UDS$/i, '_KWP');
+        if (/_KWP$/i.test(name)) return name.replace(/_KWP$/i, '_UDS');
+        return '';
+    }
+
+    ingestProject(name, patch) {
+        const key = String(name || '').trim();
+        if (!key) return;
+        let info = this.projectInfo.get(key);
+        if (!info) {
+            info = { displays: [], comm: [], defaultComm: '', protocol: '' };
+            this.projectInfo.set(key, info);
+        }
+        for (const d of patch.displays || []) {
+            if (d && !info.displays.includes(d)) info.displays.push(d);
+        }
+        for (const c of patch.comm || []) {
+            if (c && !info.comm.includes(c)) info.comm.push(c);
+        }
+        if (patch.defaultComm && !info.defaultComm) info.defaultComm = patch.defaultComm;
+        if (patch.protocol && !info.protocol) info.protocol = patch.protocol;
+    }
+
+    makeHit(name, table, role, via, pr) {
+        const info = this.projectInfo.get(name) || {};
+        return {
+            name,
+            table,
+            role,
+            via,
+            pr: pr || '',
+            displays: info.displays ? info.displays.slice() : [],
+            comm: info.comm ? info.comm.slice() : [],
+            defaultComm: info.defaultComm || '',
+            protocol: this.protocolOf(table) || info.protocol || ''
+        };
+    }
+
+    collectHits(tableList, parts, via) {
+        const hits = [];
+        const seen = new Set();
+        for (const table of tableList) {
+            const rules = this.tables.get(table);
+            if (!rules) continue;
+            for (const rule of rules) {
+                if (rule.type !== parts.type || rule.year !== parts.year) continue;
+                const role = rule.pr ? 'secondary' : 'primary';
+                for (const name of rule.projects) {
+                    const key = name + '|' + table + '|' + role;
+                    if (seen.has(key)) continue;
+                    seen.add(key);
+                    hits.push(this.makeHit(name, table, role, via, rule.pr));
+                }
+            }
+        }
+        return hits;
+    }
+
+    fromJSON(data) {
+        this.clear();
+        if (!data) return;
+        this.sourceLabel = data.sourceLabel || 'imported';
+        this.ruleCount = data.ruleCount || 0;
+        if (data.wmi) {
+            for (const [k, v] of Object.entries(data.wmi)) this.wmiMap.set(k, v);
+        }
+        if (data.tables) {
+            for (const [k, v] of Object.entries(data.tables)) this.tables.set(k, v);
+        }
+        if (data.projects) {
+            for (const [k, v] of Object.entries(data.projects)) {
+                this.ingestProject(k, {
+                    displays: v.displays || [],
+                    comm: v.comm || [],
+                    defaultComm: v.defaultComm || '',
+                    protocol: v.protocol || ''
+                });
+            }
+        }
+        if (!this.ruleCount) {
+            let n = 0;
+            for (const rules of this.tables.values()) n += rules.length;
+            this.ruleCount = n;
+        }
+    }
+
+    parseVin(vinRaw) {
+        const vin = String(vinRaw || '').replace(/\s+/g, '').toUpperCase();
+        if (!VIN_RE.test(vin)) return null;
+        return {
+            vin,
+            wmi: vin.slice(0, 3),
+            type: vin.slice(6, 8),
+            year: vin.charAt(9)
+        };
+    }
+
+    resolveVin(vinRaw) {
+        const parts = this.parseVin(vinRaw);
+        if (!parts) {
+            return { ok: false, error: 'VIN должен содержать ровно 17 допустимых символов (без I, O, Q).' };
+        }
+        if (!this.isReady) {
+            return { ok: false, error: 'VPT не загружен.', ...parts };
+        }
+
+        const tables = this.wmiMap.get(parts.wmi) || [];
+        if (!tables.length) {
+            return { ok: false, error: `WMI ${parts.wmi} не найден в VRT.`, ...parts, tables: [] };
+        }
+
+        let hits = this.collectHits(tables, parts, 'wmi');
+        let viaSibling = false;
+        if (!hits.length) {
+            const extra = [];
+            const seenT = new Set(tables);
+            for (const table of tables) {
+                const sib = this.siblingTable(table);
+                if (sib && !seenT.has(sib) && this.tables.has(sib)) {
+                    seenT.add(sib);
+                    extra.push(sib);
+                }
+            }
+            if (extra.length) {
+                hits = this.collectHits(extra, parts, 'sibling');
+                viaSibling = hits.length > 0;
+            }
+        }
+
+        const primary = [];
+        const secondary = [];
+        const seenP = new Set();
+        const seenS = new Set();
+        for (const hit of hits) {
+            const bucket = hit.role === 'secondary' ? secondary : primary;
+            const seen = hit.role === 'secondary' ? seenS : seenP;
+            if (!seen.has(hit.name)) {
+                seen.add(hit.name);
+                bucket.push(hit.name);
+            }
+        }
+        const projects = primary.length ? primary : secondary;
+        const projectsSecondary = primary.length ? secondary.filter(p => !seenP.has(p)) : [];
+        const primaryHits = hits.filter(h => h.role !== 'secondary');
+        const secondaryHits = hits.filter(h => h.role === 'secondary');
+
+        if (!hits.length) {
+            return {
+                ok: false,
+                error: `Нет правил VPT для типа ${parts.type} / года ${parts.year}`,
+                ...parts,
+                tables
+            };
+        }
+
+        return {
+            ok: true,
+            ...parts,
+            tables,
+            projects,
+            projectsSecondary,
+            hits,
+            primaryHits: primaryHits.length ? primaryHits : secondaryHits,
+            secondaryHits: primaryHits.length ? secondaryHits : [],
+            viaSibling
+        };
+    }
+}
+
+const store = new CompactStore();
+const vptEng = new VptIndex();
+const vptSvc = new VptIndex();
+
+function anyVptReady() {
+    return vptEng.isReady || vptSvc.isReady;
+}
+
+function setVinEnabled(ready) {
+    $('vinInput').disabled = !ready;
+    $('vinBtn').disabled = !ready;
+    $('vinClearBtn').disabled = !ready;
+}
+
+function importVpt(parsed) {
+    let loaded = false;
+    if (parsed.vptEngineering) {
+        vptEng.fromJSON(parsed.vptEngineering);
+        loaded = true;
+    }
+    if (parsed.vptService) {
+        vptSvc.fromJSON(parsed.vptService);
+        loaded = true;
+    }
+    if (!loaded && parsed.vpt) {
+        const label = (parsed.vpt.sourceLabel || '').toLowerCase();
+        if (label.includes('service') || label.includes('jar')) vptSvc.fromJSON(parsed.vpt);
+        else vptEng.fromJSON(parsed.vpt);
+        loaded = true;
+    }
+    return loaded;
+}
+
+function formatRevision(dateStr) {
+    if (!dateStr) return '';
+    const m = String(dateStr).match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+    if (m) return `${m[3]}.${m[2]}.${m[1]} ${m[4]}:${m[5]}`;
+    return dateStr;
+}
+
+function showDbMeta(meta) {
+    meta = meta || {};
+    $('mCreated').textContent = meta.createdLocalized || meta.created || '—';
+    $('mModels').textContent = store.length || meta.models || 0;
+    $('mEng').textContent = vptEng.isReady
+        ? `${vptEng.wmiMap.size} WMI / ${vptEng.ruleCount} правил`
+        : 'нет';
+    $('mSvc').textContent = vptSvc.isReady
+        ? `${vptSvc.wmiMap.size} WMI / ${vptSvc.ruleCount} правил`
+        : 'нет';
+}
+
+function fillBrandFilter() {
+    const sel = $('brandFilter');
+    sel.innerHTML = '<option value="">— Все бренды —</option>';
+    for (const b of store.brandsSorted()) {
+        const opt = document.createElement('option');
+        opt.value = b;
+        opt.textContent = b;
+        sel.appendChild(opt);
+    }
+}
+
+function setBaseRows(indices, projects) {
+    baseRows = indices;
+    vinProjects = projects;
+    applyFilters();
+}
+
+function applyFilters() {
+    const box = $('modelsBox');
+    const body = $('modelsBody');
+    if (!store.length) {
+        box.classList.add('hidden');
+        body.innerHTML = '';
+        return;
+    }
+    box.classList.remove('hidden');
+
+    const brand = $('brandFilter').value;
+    const q = $('searchInput').value.trim().toLowerCase();
+    let rows = baseRows;
+    if (brand) {
+        rows = rows.filter(i => (store.strings[store.brands[i]] || '') === brand);
+    }
+    if (q) {
+        rows = rows.filter(i => {
+            const r = store.getRecord(i);
+            return (
+                r.brand.toLowerCase().includes(q) ||
+                r.baseProject.toLowerCase().includes(q) ||
+                r.modelProject.toLowerCase().includes(q) ||
+                r.modelName.toLowerCase().includes(q) ||
+                r.modelId.toLowerCase().includes(q)
+            );
+        });
+    }
+
+    rows = rows.slice().sort((a, b) => {
+        const ra = store.getRecord(a), rb = store.getRecord(b);
+        return (ra.brand + ra.modelName).localeCompare(rb.brand + rb.modelName, 'ru');
+    });
+
+    const scope = vinProjects && vinProjects.length
+        ? `по VIN-проектам (${vinProjects.length})`
+        : 'вся база';
+    $('resultsCount').textContent = `Показано: ${rows.length} из ${baseRows.length} (${scope})`;
+
+    body.innerHTML = '';
+    const frag = document.createDocumentFragment();
+    for (const i of rows) {
+        const r = store.getRecord(i);
+        const tr = document.createElement('tr');
+        tr.innerHTML =
+            `<td>${esc(r.brand)}</td>` +
+            `<td>${esc(r.baseProject)}</td>` +
+            `<td class="name">${esc(r.modelName)}</td>` +
+            `<td>${esc(r.modelId)}</td>` +
+            `<td>${esc(formatRevision(r.revisionDate))}</td>`;
+        frag.appendChild(tr);
+    }
+    body.appendChild(frag);
+}
+
+function clearVinUi() {
+    $('vinMeta').textContent = '';
+    $('vinResults').innerHTML = '';
+}
+
+async function loadDatabase(file) {
+    statusEl.textContent = `Загрузка «${file.name}»…`;
+    setVinEnabled(false);
+    store.clear();
+    vptEng.clear();
+    vptSvc.clear();
+    clearVinUi();
+    baseRows = [];
+    vinProjects = null;
+    $('brandFilter').innerHTML = '<option value="">— Все бренды —</option>';
+    $('searchInput').value = '';
+    $('modelsBox').classList.add('hidden');
+    $('modelsBody').innerHTML = '';
+
+    const parsed = JSON.parse(await file.text());
+    const fmt = parsed.format || '';
+    if (fmt !== 'prnr-info-database' && fmt !== 'vpt-index-database') {
+        throw new Error('Неверный формат файла.');
+    }
+
+    const hadVpt = importVpt(parsed);
+
+    if (parsed.data) {
+        const jsonString = decodeURIComponent(escape(atob(parsed.data)));
+        store.loadPayload(JSON.parse(jsonString));
+    }
+
+    if (!store.length && !hadVpt) {
+        throw new Error('В файле нет данных PRNR и VPT.');
+    }
+
+    $('fileName').textContent = file.name;
+    $('fileName').classList.add('visible');
+    showDbMeta(parsed.metadata);
+    setVinEnabled(anyVptReady());
+
+    if (store.length) {
+        fillBrandFilter();
+        setBaseRows(store.allIndices(), null);
+    }
+
+    const parts = [];
+    if (store.length) parts.push(`моделей PRNR: ${store.length}`);
+    if (vptEng.isReady) parts.push(`Eng: ${vptEng.ruleCount} правил`);
+    if (vptSvc.isReady) parts.push(`Svc: ${vptSvc.ruleCount} правил`);
+    statusEl.textContent = `Загружено — ${parts.join(' • ')}`;
+}
+
+function commTokens(hit) {
+    const comm = hit.comm || [];
+    const def = hit.defaultComm || '';
+    if (comm.length) {
+        const ordered = def && comm.includes(def) ? [def, ...comm.filter(c => c !== def)] : comm.slice();
+        return ordered.map(c => ({ text: c, def: c === def, proto: false }));
+    }
+    if (def) return [{ text: def, def: true, proto: false }];
+    if (hit.protocol) return [{ text: hit.protocol, def: false, proto: true }];
+    return [];
+}
+
+function appendHitList(container, hits, secondary) {
+    const list = document.createElement('div');
+    list.className = 'hit-list';
+    const rows = [...(hits || [])];
+    for (const hit of (secondary || [])) rows.push(hit);
+    if (!rows.length) {
+        const span = document.createElement('span');
+        span.className = 'chip muted';
+        span.textContent = 'проекты не найдены';
+        list.appendChild(span);
+        container.appendChild(list);
+        return;
+    }
+    for (const hit of rows) {
+        const row = document.createElement('div');
+        row.className = 'hit';
+        const name = document.createElement('span');
+        name.className = 'chip' + (hit.role === 'secondary' ? ' secondary' : '');
+        name.textContent = hit.name;
+        name.title = hit.pr ? `PR-NUMBER ${hit.pr}` : 'DIAGPROJECT';
+        row.appendChild(name);
+        for (const token of commTokens(hit)) {
+            const span = document.createElement('span');
+            span.className = 'chip ' + (token.proto ? 'proto' : ('comm' + (token.def ? ' def' : '')));
+            span.textContent = token.def && !token.proto ? token.text + '*' : token.text;
+            span.title = token.def ? 'DEFAULTCOMMUNICATIONTYPE' : (token.proto ? 'Протокол таблицы VPT' : 'VI-SUFFIX');
+            row.appendChild(span);
+        }
+        if (hit.displays && hit.displays.length) {
+            const label = document.createElement('span');
+            label.className = 'hit-name';
+            label.textContent = hit.displays.join(' · ');
+            row.appendChild(label);
+        }
+        list.appendChild(row);
+    }
+    container.appendChild(list);
+}
+
+function vinSymbolHtml(sample) {
+    const index = vptEng.isReady ? vptEng : vptSvc;
+    const wmiName = WMI_NAMES[sample.wmi] || '';
+    const parents = index.parentModels(sample.type);
+    const year = modelYearOf(sample.year);
+    const lines = [];
+    if (sample.vin) lines.push(`VIN <b>${esc(sample.vin)}</b>`);
+    lines.push(`WMI <b>${esc(sample.wmi)}</b>${wmiName ? ` — ${esc(wmiName)}` : ''}`);
+    lines.push(`Родительская модель <b>${esc(sample.type)}</b>${parents.length ? ` — ${esc(parents.join(' · '))}` : ''}`);
+    lines.push(`Модельный год <b>${esc(sample.year)}</b>${year ? ` — ${year}` : ''}`);
+    lines.push(...vinRestLines(sample));
+    return lines.map(line => `<div>${line}</div>`).join('');
+}
+
+function resolveVin() {
+    const vin = $('vinInput').value.trim().toUpperCase();
+    $('vinInput').value = vin;
+    clearVinUi();
+
+    if (!anyVptReady()) {
+        $('vinMeta').innerHTML = '<span class="err">В JSON нет VPT.</span>';
+        return;
+    }
+
+    const eng = vptEng.isReady ? vptEng.resolveVin(vin) : null;
+    const svc = vptSvc.isReady ? vptSvc.resolveVin(vin) : null;
+    const sample = (eng && eng.wmi) ? eng : svc;
+
+    if (sample && sample.wmi) {
+        $('vinMeta').innerHTML = vinSymbolHtml(sample);
+    } else if (sample) {
+        $('vinMeta').innerHTML = `<span class="err">${esc(sample.error || 'Ошибка')}</span>`;
+    }
+
+    const allProjects = [];
+    const seen = new Set();
+    const box = $('vinResults');
+
+    function addBlock(title, result) {
+        if (!result) return;
+        const block = document.createElement('div');
+        block.className = 'vin-source-block';
+        const h = document.createElement('h4');
+        h.textContent = title;
+        block.appendChild(h);
+        if (!result.ok) {
+            const err = document.createElement('div');
+            err.className = 'err';
+            err.style.fontSize = '13px';
+            err.textContent = result.error || 'Нет результата';
+            block.appendChild(err);
+        } else {
+            appendHitList(block, result.primaryHits, result.secondaryHits);
+            for (const p of [...result.projects, ...(result.projectsSecondary || [])]) {
+                if (!seen.has(p)) { seen.add(p); allProjects.push(p); }
+            }
+        }
+        box.appendChild(block);
+    }
+
+    if (vptEng.isReady) addBlock('Engineering', eng);
+    if (vptSvc.isReady) addBlock('Service', svc);
+
+    if (store.length) {
+        if (allProjects.length) {
+            setBaseRows(store.byProjects(allProjects), allProjects);
+        } else {
+            setBaseRows([], []);
+        }
+    }
+
+    statusEl.textContent = allProjects.length
+        ? `Проектов: ${allProjects.length}` + (store.length ? ` • моделей: ${store.byProjects(allProjects).length}` : '')
+        : 'Проекты не найдены';
+}
+
+function clearVinFilter() {
+    $('vinInput').value = '';
+    clearVinUi();
+    if (store.length) setBaseRows(store.allIndices(), null);
+    statusEl.textContent = store.length ? `Моделей PRNR: ${store.length}` : statusEl.textContent;
+}
+
+$('dbFile').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+        await loadDatabase(file);
+    } catch (err) {
+        console.error(err);
+        statusEl.innerHTML = `<span class="err">Ошибка: ${esc(err.message)}</span>`;
+        setVinEnabled(false);
+    }
+    e.target.value = '';
+});
+
+$('vinBtn').addEventListener('click', resolveVin);
+$('vinClearBtn').addEventListener('click', clearVinFilter);
+$('vinInput').addEventListener('input', () => {
+    const el = $('vinInput');
+    const pos = el.selectionStart;
+    el.value = el.value.toUpperCase().replace(/\s+/g, '');
+    if (pos != null) el.setSelectionRange(pos, pos);
+});
+$('vinInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') resolveVin();
+});
+$('brandFilter').addEventListener('change', applyFilters);
+$('searchInput').addEventListener('input', applyFilters);
+
+// Автозагрузка базы с того же сайта (на GitHub Pages). При открытии через file:// пропускаем.
+async function autoLoadDatabase() {
+    if (location.protocol === 'file:') return;
+    statusEl.textContent = 'Загрузка базы с сервера…';
+    try {
+        const resp = await fetch('prnr_database.json', { cache: 'no-cache' });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const text = await resp.text();
+        await loadDatabase(new File([text], 'prnr_database.json', { type: 'application/json' }));
+    } catch (err) {
+        console.error(err);
+        statusEl.innerHTML = `<span class="err">Не удалось загрузить базу с сервера (${esc(err.message)}). Откройте JSON вручную.</span>`;
+        setVinEnabled(false);
+    }
+}
+autoLoadDatabase();
+</script>
+</body>
+</html>
