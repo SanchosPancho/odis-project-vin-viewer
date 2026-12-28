@@ -26,15 +26,11 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install py7zr (на случай архива 7z)
-        run: pip install py7zr
-
       - name: Download and validate database
         env:
           YANDEX_DISK_URL: ${{ secrets.YANDEX_DISK_URL }}
           YANDEX_DISK_PATH: ${{ secrets.YANDEX_DISK_PATH }}
           YANDEX_DISK_PASSWORD: ${{ secrets.YANDEX_DISK_PASSWORD }}
-          DB_NAME: "ODIS_PROJECT_VIN_DB.js"
         run: python scripts/fetch_db.py
 
       - uses: actions/configure-pages@v5

@@ -7,15 +7,16 @@
                     С паролем ссылка должна включать путь: https://disk.yandex.ru/d/<ключ>/папка/файл.zip
   YANDEX_DISK_PATH  путь к файлу внутри публичной папки, например /db.zip (только без пароля)
   YANDEX_DISK_PASSWORD  пароль публичной ссылки (необязательно, включает неофициальный веб-режим)
-  DB_NAME           имя JSON внутри архива (по умолчанию prnr_database.json)
   SITE_DIR          каталог результата (по умолчанию site)
+
+В zip-архиве ожидаются ODIS_PROJECT_VIN_Viewer.html (станет index.html) и
+ODIS_PROJECT_VIN_DB.js (база, подключается страницей скриптом из той же папки).
 """
 import io
 import json
 import os
-import shutil
+import re
 import sys
-import tarfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -23,6 +24,8 @@ import zipfile
 
 API = "https://cloud-api.yandex.net/v1/disk/public/resources/download"
 ALLOWED_FORMATS = ("prnr-info-database", "vpt-index-database", "ODIS_PROJECT_VIN_DB")
+VIEWER_NAME = "ODIS_PROJECT_VIN_Viewer.html"
+DB_NAME = "ODIS_PROJECT_VIN_DB.js"
 MAX_SIZE = 200 * 1024 * 1024  # защита от неожиданно огромного файла
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -127,60 +130,47 @@ def web_download(url, password):
     return read(href, MAX_SIZE)
 
 
-def pick_json(names, wanted):
-    """Выбирает JSON среди имён файлов в архиве: сначала по имени, потом любой .json."""
-    jsons = [n for n in names if n.lower().endswith(".json") and not n.endswith("/")]
-    if not jsons:
-        fail("в архиве нет .json файлов")
-    for n in jsons:
+def read_member(z, wanted):
+    """Читает из zip файл с нужным именем (без учёта папок и регистра)."""
+    names = [n for n in z.namelist() if not n.endswith("/")]
+    for n in names:
         if os.path.basename(n).lower() == wanted.lower():
-            return n
-    if len(jsons) > 1:
-        print("В архиве несколько JSON, будет выбран первый: " + jsons[0])
-    return jsons[0]
+            return z.read(n)
+    fail("в архиве нет файла %s (есть: %s)" % (wanted, ", ".join(names) or "пусто"))
 
 
-def extract_json(data, wanted):
-    """Возвращает байты JSON из zip / tar(.gz) / 7z или самих данных, если это уже JSON."""
-    head = data[:8].lstrip()
-    if head[:1] in (b"{", b"["):
-        return data
+def extract_site_files(data):
+    """Достаёт из zip страницу Viewer и файл базы."""
     buf = io.BytesIO(data)
-    if zipfile.is_zipfile(buf):
-        with zipfile.ZipFile(buf) as z:
-            name = pick_json(z.namelist(), wanted)
-            print("Из zip берём: " + name)
-            return z.read(name)
-    buf.seek(0)
-    try:
-        with tarfile.open(fileobj=buf) as t:
-            members = [m for m in t.getmembers() if m.isfile()]
-            name = pick_json([m.name for m in members], wanted)
-            print("Из tar берём: " + name)
-            return t.extractfile(name).read()
-    except tarfile.TarError:
-        pass
-    if data[:6] == b"7z\xbc\xaf\x27\x1c":
-        try:
-            import py7zr
-        except ImportError:
-            fail("архив 7z, но не установлен py7zr (pip install py7zr)")
-        with py7zr.SevenZipFile(io.BytesIO(data)) as z:
-            name = pick_json(z.getnames(), wanted)
-            print("Из 7z берём: " + name)
-            return z.read([name])[name].read()
-    fail("неизвестный формат архива (поддерживаются zip, tar, tar.gz, 7z и голый json)")
+    if not zipfile.is_zipfile(buf):
+        fail("скачанный файл не является zip-архивом")
+    with zipfile.ZipFile(buf) as z:
+        return read_member(z, VIEWER_NAME), read_member(z, DB_NAME)
 
 
-def validate(raw):
+def validate_viewer(raw):
+    low = raw.lower()
+    if b"</html>" not in low or DB_NAME.encode() not in raw:
+        fail("%s не похож на страницу Viewer (нет </html> или ссылки на %s)" % (VIEWER_NAME, DB_NAME))
+
+
+def validate_db(raw):
+    """Проверяет, что DB.js имеет вид window.__ODIS_PROJECT_VIN_DB__ = {...}; и внутри корректная база."""
+    text = raw.decode("utf-8-sig")
+    m = re.match(r"\s*window\.__ODIS_PROJECT_VIN_DB__\s*=\s*", text)
+    if not m:
+        fail("%s не начинается с window.__ODIS_PROJECT_VIN_DB__ =" % DB_NAME)
+    body = text[m.end():].strip()
+    if body.endswith(";"):
+        body = body[:-1]
     try:
-        db = json.loads(raw.decode("utf-8-sig"))
+        db = json.loads(body)
     except ValueError as e:
-        fail("JSON не разбирается: %s" % e)
+        fail("JSON внутри %s не разбирается: %s" % (DB_NAME, e))
     if not isinstance(db, dict) or db.get("format") not in ALLOWED_FORMATS:
-        fail("неожиданное поле format в JSON")
+        fail("неожиданное поле format в базе")
     if not (db.get("data") or db.get("vpt") or db.get("vptEngineering") or db.get("vptService")):
-        fail("в JSON нет данных PRNR и VPT")
+        fail("в базе нет данных PRNR и VPT")
     return db.get("metadata") or {}
 
 
@@ -189,7 +179,6 @@ def main():
     if not public_key:
         fail("не задан YANDEX_DISK_URL (секрет репозитория)")
     path = os.environ.get("YANDEX_DISK_PATH", "").strip()
-    wanted = os.environ.get("DB_NAME", "ODIS_PROJECT_VIN_DB.js").strip() or "ODIS_PROJECT_VIN_DB.js"
     site = os.path.join(ROOT, os.environ.get("SITE_DIR", "site"))
 
     password = os.environ.get("YANDEX_DISK_PASSWORD", "")
@@ -203,16 +192,19 @@ def main():
         data = http_get(href)
     print("Скачано байт: %d" % len(data))
 
-    raw = extract_json(data, wanted)
-    meta = validate(raw)
+    viewer, db = extract_site_files(data)
+    validate_viewer(viewer)
+    meta = validate_db(db)
     print("База создана: %s, моделей: %s" % (meta.get("createdLocalized") or meta.get("created"), meta.get("models")))
 
     os.makedirs(site, exist_ok=True)
-    with open(os.path.join(site, "ODIS_PROJECT_VIN_DB.js"), "wb") as f:
-        f.write(raw)
-    shutil.copyfile(os.path.join(ROOT, "index.html"), os.path.join(site, "index.html"))
+    with open(os.path.join(site, "index.html"), "wb") as f:
+        f.write(viewer)
+    with open(os.path.join(site, DB_NAME), "wb") as f:
+        f.write(db)
     print("Сайт собран в " + site)
 
 
 if __name__ == "__main__":
     main()
+
