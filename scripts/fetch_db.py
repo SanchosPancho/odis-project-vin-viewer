@@ -22,7 +22,7 @@ import urllib.request
 import zipfile
 
 API = "https://cloud-api.yandex.net/v1/disk/public/resources/download"
-ALLOWED_FORMATS = ("prnr-info-database", "vpt-index-database")
+ALLOWED_FORMATS = ("prnr-info-database", "vpt-index-database", "ODIS_PROJECT_VIN_DB")
 MAX_SIZE = 200 * 1024 * 1024  # защита от неожиданно огромного файла
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
