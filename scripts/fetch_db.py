@@ -189,7 +189,7 @@ def main():
     if not public_key:
         fail("не задан YANDEX_DISK_URL (секрет репозитория)")
     path = os.environ.get("YANDEX_DISK_PATH", "").strip()
-    wanted = os.environ.get("DB_NAME", "prnr_database.json").strip() or "prnr_database.json"
+    wanted = os.environ.get("DB_NAME", "ODIS_PROJECT_VIN_DB.js").strip() or "ODIS_PROJECT_VIN_DB.js"
     site = os.path.join(ROOT, os.environ.get("SITE_DIR", "site"))
 
     password = os.environ.get("YANDEX_DISK_PASSWORD", "")
@@ -208,7 +208,7 @@ def main():
     print("База создана: %s, моделей: %s" % (meta.get("createdLocalized") or meta.get("created"), meta.get("models")))
 
     os.makedirs(site, exist_ok=True)
-    with open(os.path.join(site, "prnr_database.json"), "wb") as f:
+    with open(os.path.join(site, "ODIS_PROJECT_VIN_DB.js"), "wb") as f:
         f.write(raw)
     shutil.copyfile(os.path.join(ROOT, "index.html"), os.path.join(site, "index.html"))
     print("Сайт собран в " + site)
